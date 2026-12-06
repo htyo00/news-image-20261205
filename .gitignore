@@ -1,0 +1,6 @@
+# build / verification outputs (never committed)
+out/
+out2/
+output/
+__pycache__/
+*.pyc
