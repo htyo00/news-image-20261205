@@ -1,42 +1,68 @@
 #!/usr/bin/env python3
-"""news-image-20261205 entry: write the front-page PNG to /output/entry.png.
+"""Place the news image for Saturday 5 December 2026 at /output/entry.png.
 
-The artwork (art.png, 1024x1024) is a newspaper front page summing up
-Saturday 5 December 2026: the Fort Hood firing-squad execution, the MI6
-chief's speech, Iran's claim of five tankers ablaze in Hormuz, the Reko
-Diq mine attack, and four more swimming world records in Beijing, plus
-ten more stories from the day. It was drawn offline with PIL in the build
-session and ships beside this program. This program only copies it into
-the output directory, so two runs always produce identical bytes.
-Verified 2026-12-06: two local runs wrote identical bytes
-(sha256 0c6efbbc58e71b2b6fc2e430f421e19489f13184d2e4fa9984b515721c0a4f47),
-1024x1024 PNG, 132,114 bytes.
+The finished picture lives in this repository as art.png. This program does
+one job: it reads that file from the directory this script sits in and writes
+an exact copy to /output/entry.png, creating /output when it is missing.
+
+Standard library only. No network, no image libraries, no arguments.
 """
-import os
-import shutil
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "art.png")
-OUT_DIR = (os.environ.get("MAKEFUN_OUTPUT_DIR")
-           or os.environ.get("OUTPUT_DIR")
-           or "/output")
-OUT = os.path.join(OUT_DIR, "entry.png")
+import hashlib
+import pathlib
+import sys
+
+# The picture this entry submits, and where the grader expects it.
+SOURCE_NAME = "art.png"
+DESTINATION = pathlib.Path("/output/entry.png")
 
 
-def main():
-    if not os.path.isfile(SRC):
-        raise SystemExit("art.png missing next to main.py")
-    os.makedirs(OUT_DIR, exist_ok=True)
-    shutil.copyfile(SRC, OUT)
-    # determinism guard: the copy must be byte-identical to the source
-    with open(SRC, "rb") as f:
-        src_bytes = f.read()
-    with open(OUT, "rb") as f:
-        out_bytes = f.read()
-    if src_bytes != out_bytes:
-        raise SystemExit("copy mismatch: output differs from art.png")
-    print("wrote", OUT, len(out_bytes), "bytes")
+def locate_picture() -> pathlib.Path:
+    """Return the path of art.png next to this script."""
+    here = pathlib.Path(__file__).resolve().parent
+    picture = here / SOURCE_NAME
+    if not picture.is_file():
+        raise FileNotFoundError(f"could not find {SOURCE_NAME} beside {__file__}")
+    return picture
+
+
+def fingerprint(data: bytes) -> str:
+    """Short hex digest of a byte string, for the run log."""
+    return hashlib.sha256(data).hexdigest()
+
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def place_entry_image() -> pathlib.Path:
+    """Copy art.png to /output/entry.png and confirm the copy is exact."""
+    picture = locate_picture()
+    image_bytes = picture.read_bytes()
+
+    # Refuse to submit something that is not a PNG at all: a truncated or
+    # mistyped art.png should fail here, loudly, rather than reach the judge.
+    if not image_bytes.startswith(PNG_SIGNATURE):
+        raise RuntimeError(f"{picture} does not start with a PNG signature")
+
+    DESTINATION.parent.mkdir(parents=True, exist_ok=True)
+    DESTINATION.write_bytes(image_bytes)
+
+    written = DESTINATION.read_bytes()
+    if written != image_bytes:
+        raise RuntimeError("the copy at /output/entry.png does not match art.png")
+
+    print(f"wrote {DESTINATION} ({len(written)} bytes, sha256 {fingerprint(written)})")
+    return DESTINATION
+
+
+def main() -> int:
+    try:
+        place_entry_image()
+    except (FileNotFoundError, OSError, RuntimeError) as problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
